@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>EggmanClip</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <main class="spotlight" aria-label="Clipboard history">
+      <header class="search-header">
+        <div class="search-row">
+          <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+          </svg>
+          <label for="search-input" class="visually-hidden">Search clipboard history</label>
+          <input
+            id="search-input"
+            type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls="clipboard-list"
+            aria-activedescendant=""
+            placeholder="Search clipboard history..."
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+          />
+          <span id="item-count" class="item-count">0 items</span>
+        </div>
+
+        <nav class="filter-bar" aria-label="Content filters">
+          <div class="filter-chips" role="group" aria-label="Entry types">
+            <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="chip" data-filter="text" aria-pressed="false">Text</button>
+            <button type="button" class="chip" data-filter="html" aria-pressed="false">HTML</button>
+            <button type="button" class="chip" data-filter="image" aria-pressed="false">Image</button>
+            <button type="button" class="chip chip-secret" data-filter="secrets" aria-pressed="false">Secrets</button>
+          </div>
+          <span id="ocr-status" class="ocr-status" hidden>OCR unavailable</span>
+        </nav>
+      </header>
+
+      <section class="list-container" aria-label="Saved clipboard entries">
+        <ul id="clipboard-list" class="clipboard-list" role="listbox" aria-label="Clipboard entries" tabindex="-1"></ul>
+        <div id="empty-state" class="empty-state" hidden>
+          <p class="empty-title">No matching clipboard entries</p>
+          <p class="empty-subtitle">Copy text, rich HTML, or an image to capture it automatically.</p>
+        </div>
+      </section>
+
+      <footer class="toolbar">
+        <div class="toolbar-actions">
+          <label class="toggle" for="auto-purge-toggle">
+            <input id="auto-purge-toggle" type="checkbox" checked />
+            <span>Auto-purge 10m</span>
+          </label>
+          <button id="purge-secrets-btn" type="button" class="toolbar-btn toolbar-btn-warn">
+            Purge secrets
+          </button>
+          <button id="clear-history-btn" type="button" class="toolbar-btn">
+            Clear
+          </button>
+        </div>
+
+        <div class="shortcut-legend" aria-hidden="true">
+          <span><kbd>Enter</kbd> Plain paste</span>
+          <span><kbd>Ctrl+O</kbd> OCR</span>
+          <span><kbd>Del</kbd> Remove</span>
+          <span><kbd>Esc</kbd> Hide</span>
+        </div>
+      </footer>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

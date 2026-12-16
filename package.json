@@ -4,7 +4,7 @@
   "private": true,
   "description": "Cross-platform spotlight clipboard manager by Eggman Studios",
   "author": "Eggman Studios",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "https://github.com/EggmanStudios5/Egg-basket.git"

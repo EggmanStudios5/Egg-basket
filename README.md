@@ -1,7 +1,7 @@
 # Egg Basket
 
 [![Release](https://img.shields.io/github/v/release/EggmanStudios5/Egg-basket?style=flat-square)](https://github.com/EggmanStudios5/Egg-basket/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg?style=flat-square)](LICENSE)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square)](https://v2.tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-2021-orange?style=flat-square)](https://www.rust-lang.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square)](https://www.typescriptlang.org/)
@@ -114,4 +114,4 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0-only)](LICENSE).

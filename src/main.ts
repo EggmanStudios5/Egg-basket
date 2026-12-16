@@ -6,6 +6,7 @@ import {
   getSettings,
   hideOverlay,
   importBackup,
+  isTauriRuntime,
   listItems,
   ocrItem,
   onCaptureStateChanged,
@@ -218,6 +219,9 @@ function render(): void {
 }
 
 async function refreshItems(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
   const query = searchInput.value.trim();
   const kind =
     activeFilter === "all" || activeFilter === "secrets" || activeFilter === "pinned"
@@ -698,12 +702,29 @@ function setupEventListeners(): void {
 
   window.addEventListener("focus", () => {
     focusSearchInput();
-    void refreshItems();
+    if (isTauriRuntime()) {
+      void refreshItems();
+    }
   });
 }
 
 async function init(): Promise<void> {
   setupEventListeners();
+
+  if (!isTauriRuntime()) {
+    const emptyTitleEl = emptyStateEl.querySelector(".empty-title");
+    const emptySubtitleEl = emptyStateEl.querySelector(".empty-subtitle");
+    if (emptyTitleEl) {
+      emptyTitleEl.textContent = "Tauri desktop runtime required";
+    }
+    if (emptySubtitleEl) {
+      emptySubtitleEl.textContent =
+        "Launch Egg Basket with 'npm run tauri dev', then open it from the system tray or press Ctrl+Shift+V.";
+    }
+    emptyStateEl.hidden = false;
+    showToast("Open Egg Basket via 'npm run tauri dev' (not directly in a browser).", true);
+    return;
+  }
 
   try {
     const [settings, hasOcr] = await Promise.all([getSettings(), checkOcrAvailable()]);

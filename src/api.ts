@@ -1,6 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppSettings, ClipboardItemDto, UpdateSettingsInput } from "./types";
+
+export function isTauriRuntime(): boolean {
+  return isTauri();
+}
 
 export function listItems(
   query: string | null,

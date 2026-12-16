@@ -1,10 +1,14 @@
 [package]
-name = "eggmanclip"
+name = "egg-basket"
 version = "0.1.0"
 edition = "2021"
+description = "Cross-platform spotlight clipboard manager by Eggman Studios"
+authors = ["Eggman Studios"]
+license = "MIT"
+repository = "https://github.com/EggmanStudios5/Egg-basket"
 
 [lib]
-name = "eggmanclip_lib"
+name = "egg_basket_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -12,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -4,18 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>EggmanClip</title>
+    <title>Egg Basket</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <main class="spotlight" aria-label="Clipboard history">
+    <main class="spotlight" aria-label="Egg Basket clipboard history">
       <header class="search-header">
         <div class="search-row">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="7" />
             <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
           </svg>
-          <label for="search-input" class="visually-hidden">Search clipboard history</label>
+          <label for="search-input" class="visually-hidden">Fuzzy search Egg Basket</label>
           <input
             id="search-input"
             type="search"
@@ -24,17 +24,27 @@
             aria-expanded="true"
             aria-controls="clipboard-list"
             aria-activedescendant=""
-            placeholder="Search clipboard history..."
+            placeholder="Fuzzy search Egg Basket..."
             autocomplete="off"
             spellcheck="false"
             autofocus
           />
+          <button id="paused-badge" type="button" class="paused-badge" hidden title="Clipboard capture is paused. Click to resume.">
+            Paused
+          </button>
           <span id="item-count" class="item-count">0 items</span>
+          <button id="settings-btn" type="button" class="icon-btn" aria-label="Open settings" title="Settings (Ctrl+,)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
         </div>
 
         <nav class="filter-bar" aria-label="Content filters">
           <div class="filter-chips" role="group" aria-label="Entry types">
             <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="chip chip-pin" data-filter="pinned" aria-pressed="false">Pinned</button>
             <button type="button" class="chip" data-filter="text" aria-pressed="false">Text</button>
             <button type="button" class="chip" data-filter="html" aria-pressed="false">HTML</button>
             <button type="button" class="chip" data-filter="image" aria-pressed="false">Image</button>
@@ -48,34 +58,117 @@
         <ul id="clipboard-list" class="clipboard-list" role="listbox" aria-label="Clipboard entries" tabindex="-1"></ul>
         <div id="empty-state" class="empty-state" hidden>
           <p class="empty-title">No matching clipboard entries</p>
-          <p class="empty-subtitle">Copy text, rich HTML, or an image to capture it automatically.</p>
+          <p class="empty-subtitle">Copy text, rich HTML, or an image to add it to Egg Basket.</p>
         </div>
       </section>
 
       <footer class="toolbar">
         <div class="toolbar-actions">
-          <label class="toggle" for="auto-purge-toggle">
-            <input id="auto-purge-toggle" type="checkbox" checked />
-            <span>Auto-purge 10m</span>
-          </label>
+          <button id="pause-btn" type="button" class="toolbar-btn" aria-pressed="false">
+            Pause
+          </button>
           <button id="purge-secrets-btn" type="button" class="toolbar-btn toolbar-btn-warn">
             Purge secrets
           </button>
-          <button id="clear-history-btn" type="button" class="toolbar-btn">
-            Clear
+          <button id="toolbar-settings-btn" type="button" class="toolbar-btn">
+            Settings
           </button>
         </div>
 
         <div class="shortcut-legend" aria-hidden="true">
-          <span><kbd>Enter</kbd> Plain paste</span>
+          <span><kbd>Enter</kbd> Plain</span>
+          <span><kbd>Shift+Enter</kbd> Raw</span>
+          <span><kbd>Ctrl+P</kbd> Pin</span>
           <span><kbd>Ctrl+O</kbd> OCR</span>
           <span><kbd>Del</kbd> Remove</span>
-          <span><kbd>Esc</kbd> Hide</span>
         </div>
       </footer>
 
       <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
     </main>
+
+    <dialog id="settings-dialog" class="settings-dialog" closedby="any" aria-labelledby="settings-title">
+      <div class="settings-shell">
+        <header class="settings-header">
+          <h1 id="settings-title">Settings</h1>
+          <button id="settings-close-btn" type="button" class="icon-btn" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <form id="settings-form" class="settings-form">
+          <section class="settings-section">
+            <h2 class="section-heading">Shortcut & Startup</h2>
+            <div class="setting-row">
+              <label for="setting-hotkey" class="setting-label">Global Hotkey</label>
+              <div class="hotkey-controls">
+                <input id="setting-hotkey" type="text" class="text-input" spellcheck="false" autocomplete="off" required />
+                <button id="record-hotkey-btn" type="button" class="toolbar-btn">Record</button>
+                <button id="reset-hotkey-btn" type="button" class="toolbar-btn">Reset</button>
+              </div>
+            </div>
+
+            <label class="checkbox-row" for="setting-autostart">
+              <input id="setting-autostart" type="checkbox" />
+              <span>Launch Egg Basket on system startup</span>
+            </label>
+
+            <label class="checkbox-row" for="setting-pause">
+              <input id="setting-pause" type="checkbox" />
+              <span>Pause background clipboard capture</span>
+            </label>
+          </section>
+
+          <section class="settings-section">
+            <h2 class="section-heading">Retention, OCR & Secret Guardrails</h2>
+            <div class="setting-grid">
+              <label class="field-group" for="setting-max-items">
+                <span>History limit (unpinned items)</span>
+                <input id="setting-max-items" type="number" class="number-input" min="10" max="5000" step="10" required />
+              </label>
+
+              <label class="field-group" for="setting-purge-minutes">
+                <span>Auto-purge secrets after (minutes)</span>
+                <input id="setting-purge-minutes" type="number" class="number-input" min="1" max="1440" step="1" required />
+              </label>
+            </div>
+
+            <label class="checkbox-row" for="setting-auto-purge">
+              <input id="setting-auto-purge" type="checkbox" />
+              <span>Auto-purge unpinned secrets on timer</span>
+            </label>
+
+            <div class="ocr-setting-row">
+              <label class="checkbox-row" for="setting-ocr-enabled">
+                <input id="setting-ocr-enabled" type="checkbox" />
+                <span>Enable local Tesseract OCR on image entries</span>
+              </label>
+              <span id="setting-ocr-availability" class="setting-hint">Checking OCR...</span>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h2 class="section-heading">Data Portability & History</h2>
+            <div class="portability-actions">
+              <button id="export-backup-btn" type="button" class="toolbar-btn">Export JSON</button>
+              <button id="import-backup-btn" type="button" class="toolbar-btn">Import JSON</button>
+              <button id="clear-history-btn" type="button" class="toolbar-btn toolbar-btn-danger">Clear History</button>
+              <label class="checkbox-inline" for="clear-include-pinned">
+                <input id="clear-include-pinned" type="checkbox" />
+                <span>Include pinned</span>
+              </label>
+            </div>
+          </section>
+
+          <footer class="settings-footer">
+            <button id="settings-cancel-btn" type="button" class="toolbar-btn">Cancel</button>
+            <button id="settings-save-btn" type="submit" class="primary-btn">Save Settings</button>
+          </footer>
+        </form>
+      </div>
+    </dialog>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

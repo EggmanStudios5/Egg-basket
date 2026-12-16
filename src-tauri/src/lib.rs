@@ -2,108 +2,90 @@ mod clipboard;
 mod commands;
 mod db;
 mod ocr;
+mod secrets;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri::{Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
 
 use crate::clipboard::{spawn_watcher, ClipboardController};
-use crate::commands::{hide_main_window, AppState};
-use crate::db::Database;
-
-const TRAY_TOGGLE_DEBOUNCE: Duration = Duration::from_millis(200);
-
-fn toggle_overlay(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-
-    if window.is_visible().unwrap_or(false) {
-        let state = app.state::<AppState>();
-        hide_main_window(app, &state);
-        return;
-    }
-
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(guard) = state.last_hidden_at.lock() {
-            if let Some(hidden_at) = *guard {
-                if hidden_at.elapsed() < TRAY_TOGGLE_DEBOUNCE {
-                    return;
-                }
-            }
-        }
-    }
-
-    let _ = window.center();
-    let _ = window.show();
-    let _ = window.set_focus();
-    let _ = app.emit("overlay-opened", ());
-}
+use crate::commands::{
+    hide_main_window, open_overlay, register_global_hotkey, sync_pause_state, toggle_overlay,
+    AppState,
+};
+use crate::db::{default_hotkey, Database};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let data_dir = app.path().app_data_dir()?;
-            let db_path = data_dir.join("eggmanclip.db");
+            let db_path = data_dir.join("egg_basket.db");
             let db = Arc::new(Database::open(&db_path)?);
             let clipboard = Arc::new(ClipboardController::new());
+            let initial_settings = db.get_settings()?;
+
+            let open_item = MenuItemBuilder::with_id("open", "Open").build(app)?;
+            let pause_item = MenuItemBuilder::with_id("pause_capture", "Pause Capture").build(app)?;
+            let settings_item = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
+            let separator = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
+
+            let tray_menu = MenuBuilder::new(app)
+                .items(&[
+                    &open_item,
+                    &pause_item,
+                    &settings_item,
+                    &separator,
+                    &quit_item,
+                ])
+                .build()?;
 
             let state = AppState {
                 db: Arc::clone(&db),
                 clipboard: Arc::clone(&clipboard),
                 last_hidden_at: Mutex::new(None),
+                active_hotkey: Mutex::new(initial_settings.hotkey.clone()),
+                suppress_blur_hide: AtomicBool::new(false),
+                pause_menu_item: Mutex::new(Some(pause_item)),
             };
             app.manage(state);
 
             spawn_watcher(app.handle().clone(), Arc::clone(&db), Arc::clone(&clipboard));
-
-            let toggle_item =
-                MenuItemBuilder::with_id("toggle", "Toggle EggmanClip").build(app)?;
-            let purge_item =
-                MenuItemBuilder::with_id("purge_sensitive", "Purge Sensitive Items").build(app)?;
-            let clear_item =
-                MenuItemBuilder::with_id("clear_history", "Clear History").build(app)?;
-            let separator = PredefinedMenuItem::separator(app)?;
-            let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-
-            let tray_menu = MenuBuilder::new(app)
-                .items(&[&toggle_item, &purge_item, &clear_item, &separator, &quit_item])
-                .build()?;
 
             let icon = app
                 .default_window_icon()
                 .ok_or("Missing default window icon")?
                 .clone();
 
-            TrayIconBuilder::with_id("eggmanclip-tray")
+            TrayIconBuilder::with_id("egg-basket-tray")
                 .icon(icon)
-                .tooltip("EggmanClip")
+                .tooltip("Egg Basket")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app_handle, event| match event.id().as_ref() {
-                    "toggle" => toggle_overlay(app_handle),
-                    "purge_sensitive" => {
+                    "open" => open_overlay(app_handle),
+                    "pause_capture" => {
                         let state = app_handle.state::<AppState>();
-                        if let Ok(hashes) = state.db.purge_sensitive_now() {
-                            if !hashes.is_empty() {
-                                state.clipboard.clear_if_matching_hashes(&hashes);
-                                let _ = app_handle.emit("clipboard-updated", ());
-                            }
-                        }
+                        let next_paused = !state.clipboard.is_paused();
+                        sync_pause_state(app_handle, &state, next_paused);
                     }
-                    "clear_history" => {
-                        let state = app_handle.state::<AppState>();
-                        if state.db.clear_all().is_ok() {
-                            let _ = app_handle.emit("clipboard-updated", ());
-                        }
+                    "settings" => {
+                        open_overlay(app_handle);
+                        let _ = app_handle.emit("open-settings", ());
                     }
                     "quit" => app_handle.exit(0),
                     _ => {}
@@ -120,25 +102,14 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            #[cfg(target_os = "macos")]
-            let primary_shortcut =
-                Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyV);
-            #[cfg(not(target_os = "macos"))]
-            let primary_shortcut =
-                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyV);
-
-            app.handle().plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(move |app_handle, shortcut, event| {
-                        if shortcut == &primary_shortcut && event.state() == ShortcutState::Pressed
-                        {
-                            toggle_overlay(app_handle);
-                        }
-                    })
-                    .build(),
-            )?;
-
-            app.global_shortcut().register(primary_shortcut)?;
+            if register_global_hotkey(app.handle(), &initial_settings.hotkey).is_err() {
+                let fallback = default_hotkey();
+                let _ = register_global_hotkey(app.handle(), fallback);
+                let state = app.state::<AppState>();
+                if let Ok(mut guard) = state.active_hotkey.lock() {
+                    *guard = fallback.to_string();
+                };
+            }
 
             if let Some(main_window) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();
@@ -150,7 +121,9 @@ pub fn run() {
                     }
                     WindowEvent::Focused(false) => {
                         let state = app_handle.state::<AppState>();
-                        hide_main_window(&app_handle, &state);
+                        if !state.suppress_blur_hide.load(Ordering::Relaxed) {
+                            hide_main_window(&app_handle, &state);
+                        }
                     }
                     _ => {}
                 });
@@ -161,15 +134,19 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_items,
             commands::paste_item,
+            commands::toggle_pin_item,
             commands::ocr_item,
             commands::delete_item,
             commands::clear_history,
             commands::purge_sensitive,
             commands::get_settings,
-            commands::set_auto_purge_sensitive,
+            commands::update_settings,
+            commands::set_capture_paused,
+            commands::export_backup,
+            commands::import_backup,
             commands::check_ocr_available,
             commands::hide_overlay,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running EggmanClip");
+        .expect("error while running Egg Basket");
 }

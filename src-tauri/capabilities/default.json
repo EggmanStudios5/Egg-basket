@@ -9,6 +9,8 @@
     "core:window:allow-set-focus",
     "core:window:allow-center",
     "core:event:default",
+    "autostart:default",
+    "dialog:default",
     "global-shortcut:default"
   ]
 }

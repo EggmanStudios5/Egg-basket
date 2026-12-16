@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +15,7 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
 
 use crate::db::{ContentKind, Database, NewClipboardEntry};
+use crate::secrets::detect_secret;
 
 const POLL_INTERVAL_MS: u64 = 350;
 const EXPIRY_CHECK_TICKS: u32 = 14;
@@ -27,25 +29,50 @@ pub fn current_unix_seconds() -> i64 {
 
 pub struct ClipboardController {
     clipboard_lock: Mutex<()>,
-    suppressed_hash: Mutex<Option<String>>,
+    suppressed_hashes: Mutex<Vec<String>>,
+    capture_paused: AtomicBool,
 }
 
 impl ClipboardController {
     pub fn new() -> Self {
         Self {
             clipboard_lock: Mutex::new(()),
-            suppressed_hash: Mutex::new(None),
+            suppressed_hashes: Mutex::new(Vec::new()),
+            capture_paused: AtomicBool::new(false),
         }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.capture_paused.load(Ordering::Relaxed)
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.capture_paused.store(paused, Ordering::Relaxed);
     }
 
     pub fn write_plain_text(&self, text: &str) -> Result<(), String> {
         let _guard = self.clipboard_lock.lock().map_err(|e| e.to_string())?;
         let hash = hash_text_entry(ContentKind::Text, text, None);
-        if let Ok(mut suppressed) = self.suppressed_hash.lock() {
-            *suppressed = Some(hash);
+        if let Ok(mut suppressed) = self.suppressed_hashes.lock() {
+            *suppressed = vec![hash];
         }
         let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
         clipboard.set_text(text).map_err(|e| e.to_string())
+    }
+
+    pub fn write_html(&self, html: &str, alt_text: &str) -> Result<(), String> {
+        let _guard = self.clipboard_lock.lock().map_err(|e| e.to_string())?;
+        let html_hash = hash_text_entry(ContentKind::Html, alt_text, Some(html));
+        let plain_hash = hash_text_entry(ContentKind::Text, alt_text, None);
+        let stripped_alt = strip_html(html);
+        let stripped_hash = hash_text_entry(ContentKind::Html, &stripped_alt, Some(html));
+        if let Ok(mut suppressed) = self.suppressed_hashes.lock() {
+            *suppressed = vec![html_hash, plain_hash, stripped_hash];
+        }
+        let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
+        clipboard
+            .set_html(html, Some(alt_text))
+            .map_err(|e| e.to_string())
     }
 
     pub fn write_png_image(&self, png_bytes: &[u8]) -> Result<(), String> {
@@ -56,8 +83,8 @@ impl ClipboardController {
         let (width, height) = decoded.dimensions();
         let raw_pixels = decoded.into_raw();
         let hash = hash_rgba_image(width, height, &raw_pixels);
-        if let Ok(mut suppressed) = self.suppressed_hash.lock() {
-            *suppressed = Some(hash);
+        if let Ok(mut suppressed) = self.suppressed_hashes.lock() {
+            *suppressed = vec![hash];
         }
         let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
         clipboard
@@ -87,11 +114,11 @@ impl ClipboardController {
     }
 
     fn take_suppressed_if_matches(&self, hash: &str) -> bool {
-        let Ok(mut suppressed) = self.suppressed_hash.lock() else {
+        let Ok(mut suppressed) = self.suppressed_hashes.lock() else {
             return false;
         };
-        if suppressed.as_deref() == Some(hash) {
-            *suppressed = None;
+        if suppressed.iter().any(|h| h == hash) {
+            suppressed.clear();
             true
         } else {
             false
@@ -103,56 +130,6 @@ impl ClipboardController {
         let mut clipboard = Clipboard::new().ok()?;
         capture_clipboard_snapshot(&mut clipboard)
     }
-}
-
-pub fn detect_secret(text: &str) -> Option<&'static str> {
-    static PATTERNS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
-    let compiled = PATTERNS.get_or_init(|| {
-        vec![
-            (
-                "AWS Access Key",
-                Regex::new(r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b").unwrap(),
-            ),
-            (
-                "AWS Secret Key",
-                Regex::new(
-                    r#"(?i)aws[_\-\s]*secret[_\-\s]*(?:access[_\-\s]*)?key\s*[:=]\s*['"]?[A-Za-z0-9/+=]{40}['"]?"#,
-                )
-                .unwrap(),
-            ),
-            (
-                "JWT Token",
-                Regex::new(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
-                    .unwrap(),
-            ),
-            (
-                "Private Key",
-                Regex::new(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")
-                    .unwrap(),
-            ),
-            (
-                "API Token",
-                Regex::new(
-                    r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|sk_(?:live|test)_[0-9A-Za-z]{24,}|xox[baprs]-[0-9A-Za-z-]{10,})\b",
-                )
-                .unwrap(),
-            ),
-            (
-                ".env Secret",
-                Regex::new(
-                    r#"(?m)^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]{2,}=(?:[^\s#]{4,}|"[^"\n]{4,}"|'[^'\n]{4,}')"#,
-                )
-                .unwrap(),
-            ),
-        ]
-    });
-
-    for (label, regex) in compiled {
-        if regex.is_match(text) {
-            return Some(*label);
-        }
-    }
-    None
 }
 
 pub fn strip_html(input: &str) -> String {
@@ -353,14 +330,16 @@ pub fn spawn_watcher(app: AppHandle, db: Arc<Database>, controller: Arc<Clipboar
         let mut tick_count: u32 = 0;
 
         loop {
-            if let Some(entry) = controller.try_capture_snapshot() {
-                let current_hash = entry.content_hash.clone();
-                if last_hash.as_deref() != Some(&current_hash) {
-                    last_hash = Some(current_hash.clone());
-                    if !controller.take_suppressed_if_matches(&current_hash)
-                        && db.upsert_entry(entry, current_unix_seconds()).is_ok()
-                    {
-                        let _ = app.emit("clipboard-updated", ());
+            if !controller.is_paused() {
+                if let Some(entry) = controller.try_capture_snapshot() {
+                    let current_hash = entry.content_hash.clone();
+                    if last_hash.as_deref() != Some(&current_hash) {
+                        last_hash = Some(current_hash.clone());
+                        if !controller.take_suppressed_if_matches(&current_hash)
+                            && db.upsert_entry(entry, current_unix_seconds()).is_ok()
+                        {
+                            let _ = app.emit("clipboard-updated", ());
+                        }
                     }
                 }
             }
@@ -393,29 +372,6 @@ mod tests {
     fn strips_html_to_clean_plain_text() {
         let html = "<html><style>body{color:red}</style><body><h1>Title</h1><p>Hello &amp; <b>world</b></p><script>alert(1)</script></body></html>";
         assert_eq!(strip_html(html), "Title\nHello & world");
-    }
-
-    #[test]
-    fn detects_common_secret_patterns() {
-        assert_eq!(
-            detect_secret("export AWS_KEY=AKIAIOSFODNN7EXAMPLE"),
-            Some("AWS Access Key")
-        );
-        assert_eq!(
-            detect_secret(
-                "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
-            ),
-            Some("JWT Token")
-        );
-        assert_eq!(
-            detect_secret("DATABASE_URL=postgres://user:pass@localhost:5432/app"),
-            Some(".env Secret")
-        );
-        assert_eq!(
-            detect_secret("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"),
-            Some("Private Key")
-        );
-        assert_eq!(detect_secret("Regular clipboard sentence with spaces."), None);
     }
 
     #[test]

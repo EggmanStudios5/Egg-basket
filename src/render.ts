@@ -5,8 +5,10 @@ export interface RenderCallbacks {
   revealedIds: Set<number>;
   ocrBusyId: number | null;
   ocrAvailable: boolean;
+  ocrEnabled: boolean;
   onSelect: (index: number) => void;
-  onPaste: (id: number) => void;
+  onPaste: (id: number, rawFormatting: boolean) => void;
+  onTogglePin: (id: number) => void;
   onToggleReveal: (id: number) => void;
   onRunOcr: (id: number) => void;
   onDelete: (id: number) => void;
@@ -66,11 +68,17 @@ export function renderClipboardList(
     const li = document.createElement("li");
     li.id = optionElementId(item.id);
     li.className = "clip-item";
+    if (index >= 12) {
+      li.classList.add("clip-item-deferred");
+    }
     if (isSelected) {
       li.classList.add("is-selected");
     }
     if (item.is_sensitive) {
       li.classList.add("is-sensitive");
+    }
+    if (item.is_pinned) {
+      li.classList.add("is-pinned");
     }
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", isSelected ? "true" : "false");
@@ -79,13 +87,16 @@ export function renderClipboardList(
     li.addEventListener("click", () => {
       callbacks.onSelect(index);
     });
-    li.addEventListener("dblclick", () => {
-      callbacks.onPaste(item.id);
+    li.addEventListener("dblclick", (event) => {
+      callbacks.onPaste(item.id, event.shiftKey);
     });
 
     const badge = document.createElement("span");
     badge.className = `kind-badge kind-${item.content_type}`;
     badge.textContent = item.content_type === "image" ? "IMG" : item.content_type.toUpperCase();
+    if (item.content_type === "html") {
+      badge.title = "Enter: Plain text · Shift+Enter: Raw HTML";
+    }
     li.appendChild(badge);
 
     const body = document.createElement("div");
@@ -125,32 +136,58 @@ export function renderClipboardList(
       textEl.className = "clip-preview";
       if (item.is_sensitive && !isRevealed) {
         textEl.classList.add("is-masked");
-        textEl.textContent = maskSecretText(item.full_text ?? item.preview_text);
+        textEl.textContent = item.masked_preview ?? maskSecretText(item.full_text ?? item.preview_text);
       } else {
         textEl.textContent = item.preview_text;
       }
       body.appendChild(textEl);
 
-      if (item.is_sensitive) {
-        const guardRow = document.createElement("div");
-        guardRow.className = "secret-row";
+      if (item.is_sensitive || item.is_pinned) {
+        const metaRow = document.createElement("div");
+        metaRow.className = "secret-row";
 
-        const secretPill = document.createElement("span");
-        secretPill.className = "secret-badge";
-        secretPill.textContent = `SECRET · ${item.secret_kind ?? "Credential"}`;
-        guardRow.appendChild(secretPill);
-
-        const countdownText = formatRemainingSeconds(item.expires_at, nowSec);
-        if (countdownText !== null) {
-          const timerEl = document.createElement("span");
-          timerEl.className = "secret-countdown";
-          timerEl.dataset.expiresAt = String(item.expires_at);
-          timerEl.textContent = `Purges in ${countdownText}`;
-          guardRow.appendChild(timerEl);
+        if (item.is_pinned) {
+          const pinPill = document.createElement("span");
+          pinPill.className = "pin-badge";
+          pinPill.textContent = "PINNED";
+          metaRow.appendChild(pinPill);
         }
 
-        body.appendChild(guardRow);
+        if (item.is_sensitive) {
+          const secretPill = document.createElement("span");
+          secretPill.className = "secret-badge";
+          secretPill.textContent = `SECRET · ${item.secret_kind ?? "Credential"}`;
+          metaRow.appendChild(secretPill);
+
+          if (item.is_pinned) {
+            const protectedEl = document.createElement("span");
+            protectedEl.className = "clip-submeta";
+            protectedEl.textContent = "Pinned · Protected";
+            metaRow.appendChild(protectedEl);
+          } else {
+            const countdownText = formatRemainingSeconds(item.expires_at, nowSec);
+            if (countdownText !== null) {
+              const timerEl = document.createElement("span");
+              timerEl.className = "secret-countdown";
+              timerEl.dataset.expiresAt = String(item.expires_at);
+              timerEl.textContent = `Purges in ${countdownText}`;
+              metaRow.appendChild(timerEl);
+            }
+          }
+        }
+
+        body.appendChild(metaRow);
       }
+    }
+
+    if (item.content_type === "image" && item.is_pinned) {
+      const metaRow = document.createElement("div");
+      metaRow.className = "secret-row";
+      const pinPill = document.createElement("span");
+      pinPill.className = "pin-badge";
+      pinPill.textContent = "PINNED";
+      metaRow.appendChild(pinPill);
+      body.appendChild(metaRow);
     }
 
     li.appendChild(body);
@@ -164,13 +201,28 @@ export function renderClipboardList(
     ageEl.textContent = formatRelativeTime(item.created_at, nowSec);
     actions.appendChild(ageEl);
 
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    pinBtn.tabIndex = -1;
+    pinBtn.className = item.is_pinned ? "row-btn row-btn-pin is-active" : "row-btn";
+    pinBtn.textContent = item.is_pinned ? "Unpin" : "Pin";
+    pinBtn.setAttribute("aria-label", item.is_pinned ? "Unpin entry" : "Pin entry");
+    pinBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      callbacks.onTogglePin(item.id);
+    });
+    actions.appendChild(pinBtn);
+
     if (item.is_sensitive) {
       const revealBtn = document.createElement("button");
       revealBtn.type = "button";
       revealBtn.tabIndex = -1;
       revealBtn.className = "row-btn";
       revealBtn.textContent = isRevealed ? "Mask" : "Reveal";
-      revealBtn.setAttribute("aria-label", isRevealed ? "Mask sensitive value" : "Reveal sensitive value");
+      revealBtn.setAttribute(
+        "aria-label",
+        isRevealed ? "Mask sensitive value" : "Reveal sensitive value"
+      );
       revealBtn.addEventListener("click", (event) => {
         event.stopPropagation();
         callbacks.onToggleReveal(item.id);
@@ -183,11 +235,15 @@ export function renderClipboardList(
       ocrBtn.type = "button";
       ocrBtn.tabIndex = -1;
       ocrBtn.className = "row-btn row-btn-accent";
-      ocrBtn.disabled = !callbacks.ocrAvailable || isOcrBusy;
+      ocrBtn.disabled = !callbacks.ocrAvailable || !callbacks.ocrEnabled || isOcrBusy;
       ocrBtn.textContent = isOcrBusy ? "OCR…" : "OCR";
       ocrBtn.setAttribute(
         "aria-label",
-        callbacks.ocrAvailable ? "Extract text with OCR" : "Tesseract OCR unavailable"
+        !callbacks.ocrEnabled
+          ? "Local OCR disabled in Settings"
+          : callbacks.ocrAvailable
+            ? "Extract text with OCR"
+            : "Tesseract OCR unavailable"
       );
       ocrBtn.addEventListener("click", (event) => {
         event.stopPropagation();

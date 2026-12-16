@@ -1,7 +1,14 @@
 {
-  "name": "eggmanclip",
+  "name": "egg-basket",
   "version": "0.1.0",
   "private": true,
+  "description": "Cross-platform spotlight clipboard manager by Eggman Studios",
+  "author": "Eggman Studios",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EggmanStudios5/Egg-basket.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

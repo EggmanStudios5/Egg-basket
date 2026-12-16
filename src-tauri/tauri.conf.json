@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "EggmanClip",
+  "productName": "Egg Basket",
   "version": "0.1.0",
-  "identifier": "com.eggmanclip.app",
+  "identifier": "me.eggmanstudio.eggbasket",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -14,9 +14,9 @@
     "windows": [
       {
         "label": "main",
-        "title": "EggmanClip",
-        "width": 680,
-        "height": 480,
+        "title": "Egg Basket",
+        "width": 700,
+        "height": 500,
         "visible": false,
         "decorations": false,
         "transparent": true,
@@ -34,6 +34,8 @@
   "bundle": {
     "active": true,
     "targets": ["appimage", "deb", "dmg", "msi"],
+    "publisher": "Eggman Studios",
+    "copyright": "Copyright (c) 2026 Eggman Studios",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -43,6 +45,7 @@
     ],
     "category": "Utility",
     "shortDescription": "Cross-platform spotlight clipboard manager",
+    "longDescription": "Egg Basket by Eggman Studios is a fast, local-first cross-platform clipboard manager with fuzzy search, pinning, local OCR, and regex secret guardrails.",
     "linux": {
       "deb": {
         "depends": []

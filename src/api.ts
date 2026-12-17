@@ -72,6 +72,10 @@ export function hideOverlay(): Promise<void> {
   return invoke<void>("hide_overlay");
 }
 
+export function quitApp(): Promise<void> {
+  return invoke<void>("quit_app");
+}
+
 export function onOverlayOpened(handler: () => void): Promise<UnlistenFn> {
   return listen("overlay-opened", handler);
 }

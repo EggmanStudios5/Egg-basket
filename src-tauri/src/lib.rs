@@ -4,7 +4,6 @@ mod db;
 mod ocr;
 mod secrets;
 
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
@@ -14,14 +13,17 @@ use tauri_plugin_autostart::MacosLauncher;
 
 use crate::clipboard::{spawn_watcher, ClipboardController};
 use crate::commands::{
-    hide_main_window, open_overlay, register_global_hotkey, should_hide_on_blur, sync_pause_state,
-    toggle_overlay, AppState,
+    hide_main_window, open_overlay, register_global_hotkey, sync_pause_state, toggle_overlay,
+    AppState,
 };
 use crate::db::{default_hotkey, Database};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            open_overlay(app);
+        }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -29,9 +31,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-
             let data_dir = app.path().app_data_dir()?;
             let db_path = data_dir.join("egg_basket.db");
             let db = Arc::new(Database::open(&db_path)?);
@@ -58,9 +57,7 @@ pub fn run() {
                 db: Arc::clone(&db),
                 clipboard: Arc::clone(&clipboard),
                 last_hidden_at: Mutex::new(None),
-                last_shown_at: Mutex::new(None),
                 active_hotkey: Mutex::new(initial_settings.hotkey.clone()),
-                suppress_blur_hide: AtomicBool::new(false),
                 pause_menu_item: Mutex::new(Some(pause_item)),
             };
             app.manage(state);
@@ -114,25 +111,23 @@ pub fn run() {
 
             if let Some(main_window) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();
-                main_window.on_window_event(move |event| match event {
-                    WindowEvent::CloseRequested { api, .. } => {
+                main_window.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         let state = app_handle.state::<AppState>();
                         hide_main_window(&app_handle, &state);
                     }
-                    WindowEvent::Focused(false) => {
-                        let state = app_handle.state::<AppState>();
-                        if should_hide_on_blur(&state) {
-                            hide_main_window(&app_handle, &state);
-                        }
-                    }
-                    _ => {}
                 });
             }
 
-            let start_hidden = std::env::args()
+            let start_minimized = std::env::args()
                 .any(|arg| arg == "--autostart" || arg == "--minimized");
-            if !start_hidden {
+            if start_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.minimize();
+                }
+            } else {
                 open_overlay(app.handle());
             }
 
@@ -153,7 +148,15 @@ pub fn run() {
             commands::import_backup,
             commands::check_ocr_available,
             commands::hide_overlay,
+            commands::quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Egg Basket");
+        .build(tauri::generate_context!())
+        .expect("error while building Egg Basket")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                open_overlay(app_handle);
+            }
+            let _ = (app_handle, event);
+        });
 }

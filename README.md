@@ -11,8 +11,8 @@
 
 ## Features
 
-- **Headless System Tray & Global Hotkey**: Launches silently in the system tray (`Open`, `Pause Capture`, `Settings`, `Quit`) with an optional **Launch on System Startup** toggle (`tauri-plugin-autostart`) and a customizable global shortcut (`Ctrl+Shift+V` on Linux/Windows, `Cmd+Shift+V` on macOS).
-- **Spotlight Fuzzy Search Overlay**: Borderless, centered, always-on-top overlay that auto-focuses the fuzzy search bar and supports instant filtering (`All`, `Pinned`, `Text`, `HTML`, `Image`, `Secrets`).
+- **Desktop App & Quiet Background Mode**: Runs as a resizable native desktop window with a taskbar/dock icon and system tray menu (`Open`, `Pause Capture`, `Settings`, `Quit`). Closing or pasting minimizes Egg Basket to the taskbar while keeping clipboard capture active quietly in the background, with optional **Launch on System Startup** (`tauri-plugin-autostart`) and a customizable global shortcut (`Ctrl+Shift+V` on Linux/Windows, `Cmd+Shift+V` on macOS).
+- **Fuzzy Search & Instant Filters**: Auto-focuses the fuzzy search bar on open and supports instant filtering (`All`, `Pinned`, `Text`, `HTML`, `Image`, `Secrets`).
 - **Local SQLite History (`rusqlite`)**: Watches OS clipboard changes for plain text, rich HTML, and PNG/bitmap images, deduplicating consecutive entries and storing up to a configurable retention limit (default `200` unpinned items) in your OS app data directory (`egg_basket.db`).
 - **Pinning & One-Keystroke Transforms**:
   - Pin important snippets (`Ctrl+P` / `Cmd+P`) so they never expire or get evicted by retention limits.
@@ -25,16 +25,17 @@
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Shift+V` / `Cmd+Shift+V` | Toggle spotlight overlay globally (configurable in Settings) |
+| `Ctrl+Shift+V` / `Cmd+Shift+V` | Restore or minimize Egg Basket globally (configurable in Settings) |
 | `Up` / `Down` | Navigate clipboard entries |
-| `Enter` | Paste selected item as stripped plain text and hide overlay |
+| `Enter` | Paste selected item as stripped plain text and minimize to taskbar |
 | `Shift+Enter` | Paste selected item with raw HTML formatting (when available) |
 | `Ctrl+P` / `Cmd+P` | Pin or unpin the selected entry |
 | `Ctrl+O` / `Cmd+O` | Run local OCR on selected image, copy text, and paste |
 | `Ctrl+Shift+O` / `Cmd+Shift+O` | Run local OCR on selected image and copy text |
 | `Ctrl+,` / `Cmd+,` | Open Settings modal |
 | `Delete` / `Ctrl+Backspace` | Delete selected entry |
-| `Esc` | Clear search query, or hide overlay if search is empty |
+| `Esc` | Clear search query, or minimize to taskbar if search is empty |
+| `Ctrl+Q` / `Cmd+Q` | Quit Egg Basket completely |
 
 ## Installation
 

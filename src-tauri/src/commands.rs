@@ -1,5 +1,4 @@
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,15 +15,12 @@ use crate::ocr;
 use crate::secrets::detect_secret;
 
 const TRAY_TOGGLE_DEBOUNCE: Duration = Duration::from_millis(200);
-const FOCUS_HIDE_GRACE: Duration = Duration::from_millis(350);
 
 pub struct AppState {
     pub db: Arc<Database>,
     pub clipboard: Arc<ClipboardController>,
     pub last_hidden_at: Mutex<Option<Instant>>,
-    pub last_shown_at: Mutex<Option<Instant>>,
     pub active_hotkey: Mutex<String>,
-    pub suppress_blur_hide: AtomicBool,
     pub pause_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
@@ -37,21 +33,6 @@ pub struct UpdateSettingsInput {
     pub secret_purge_minutes: u32,
     pub launch_on_startup: bool,
     pub capture_paused: bool,
-}
-
-struct BlurHideGuard<'a>(&'a AtomicBool);
-
-impl<'a> BlurHideGuard<'a> {
-    fn new(flag: &'a AtomicBool) -> Self {
-        flag.store(true, Ordering::Relaxed);
-        Self(flag)
-    }
-}
-
-impl Drop for BlurHideGuard<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Relaxed);
-    }
 }
 
 pub fn open_overlay(app: &AppHandle) {
@@ -67,30 +48,12 @@ pub fn open_overlay(app: &AppHandle) {
                 }
             }
         }
-        if let Ok(mut guard) = state.last_shown_at.lock() {
-            *guard = Some(Instant::now());
-        }
     }
 
-    let _ = window.unminimize();
-    let _ = window.center();
     let _ = window.show();
+    let _ = window.unminimize();
     let _ = window.set_focus();
     let _ = app.emit("overlay-opened", ());
-}
-
-pub fn should_hide_on_blur(state: &AppState) -> bool {
-    if state.suppress_blur_hide.load(Ordering::Relaxed) {
-        return false;
-    }
-    if let Ok(guard) = state.last_shown_at.lock() {
-        if let Some(shown_at) = *guard {
-            if shown_at.elapsed() < FOCUS_HIDE_GRACE {
-                return false;
-            }
-        }
-    }
-    true
 }
 
 pub fn toggle_overlay(app: &AppHandle) {
@@ -98,7 +61,8 @@ pub fn toggle_overlay(app: &AppHandle) {
         return;
     };
 
-    if window.is_visible().unwrap_or(false) {
+    let is_open = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+    if is_open {
         let state = app.state::<AppState>();
         hide_main_window(app, &state);
         return;
@@ -109,7 +73,7 @@ pub fn toggle_overlay(app: &AppHandle) {
 
 pub fn hide_main_window(app: &AppHandle, state: &AppState) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
+        let _ = window.minimize();
         if let Ok(mut guard) = state.last_hidden_at.lock() {
             *guard = Some(Instant::now());
         }
@@ -392,7 +356,6 @@ pub async fn export_backup(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let _guard = BlurHideGuard::new(&state.suppress_blur_hide);
     let json = state.db.export_backup_json(current_unix_seconds())?;
     let app_handle = app.clone();
 
@@ -428,7 +391,6 @@ pub async fn import_backup(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<usize>, String> {
-    let _guard = BlurHideGuard::new(&state.suppress_blur_hide);
     let app_handle = app.clone();
 
     let picked = tauri::async_runtime::spawn_blocking(move || {
@@ -489,4 +451,9 @@ pub fn check_ocr_available() -> bool {
 pub fn hide_overlay(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     hide_main_window(&app, &state);
     Ok(())
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
 }

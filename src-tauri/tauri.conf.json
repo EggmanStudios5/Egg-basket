@@ -10,21 +10,22 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",
         "title": "Egg Basket",
-        "width": 700,
-        "height": 500,
+        "width": 860,
+        "height": 600,
+        "minWidth": 560,
+        "minHeight": 420,
         "visible": false,
-        "decorations": false,
-        "transparent": true,
+        "decorations": true,
+        "transparent": false,
         "center": true,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "resizable": false,
-        "shadow": false
+        "alwaysOnTop": false,
+        "skipTaskbar": false,
+        "resizable": true,
+        "shadow": true
       }
     ],
     "security": {

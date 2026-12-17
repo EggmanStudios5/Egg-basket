@@ -16,6 +16,7 @@ import {
   onSettingsUpdated,
   pasteItem,
   purgeSensitive,
+  quitApp,
   setCapturePaused,
   togglePinItem,
   updateSettings,
@@ -625,6 +626,12 @@ function setupEventListeners(): void {
       return;
     }
 
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "q") {
+      event.preventDefault();
+      void quitApp();
+      return;
+    }
+
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (items.length > 0) {
@@ -719,10 +726,10 @@ async function init(): Promise<void> {
     }
     if (emptySubtitleEl) {
       emptySubtitleEl.textContent =
-        "Launch Egg Basket with 'npm run tauri dev', then open it from the system tray or press Ctrl+Shift+V.";
+        "Launch Egg Basket with 'npm run dev', or open the installed Egg Basket desktop app.";
     }
     emptyStateEl.hidden = false;
-    showToast("Open Egg Basket via 'npm run tauri dev' (not directly in a browser).", true);
+    showToast("Open Egg Basket via 'npm run dev' (not directly in a browser).", true);
     return;
   }
 

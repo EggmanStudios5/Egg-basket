@@ -16,11 +16,13 @@ use crate::ocr;
 use crate::secrets::detect_secret;
 
 const TRAY_TOGGLE_DEBOUNCE: Duration = Duration::from_millis(200);
+const FOCUS_HIDE_GRACE: Duration = Duration::from_millis(350);
 
 pub struct AppState {
     pub db: Arc<Database>,
     pub clipboard: Arc<ClipboardController>,
     pub last_hidden_at: Mutex<Option<Instant>>,
+    pub last_shown_at: Mutex<Option<Instant>>,
     pub active_hotkey: Mutex<String>,
     pub suppress_blur_hide: AtomicBool,
     pub pause_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
@@ -65,12 +67,30 @@ pub fn open_overlay(app: &AppHandle) {
                 }
             }
         }
+        if let Ok(mut guard) = state.last_shown_at.lock() {
+            *guard = Some(Instant::now());
+        }
     }
 
+    let _ = window.unminimize();
     let _ = window.center();
     let _ = window.show();
     let _ = window.set_focus();
     let _ = app.emit("overlay-opened", ());
+}
+
+pub fn should_hide_on_blur(state: &AppState) -> bool {
+    if state.suppress_blur_hide.load(Ordering::Relaxed) {
+        return false;
+    }
+    if let Ok(guard) = state.last_shown_at.lock() {
+        if let Some(shown_at) = *guard {
+            if shown_at.elapsed() < FOCUS_HIDE_GRACE {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 pub fn toggle_overlay(app: &AppHandle) {

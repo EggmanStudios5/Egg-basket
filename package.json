@@ -11,8 +11,11 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev:web": "vite",
+    "dev": "tauri dev",
+    "start": "tauri dev",
+    "build:web": "tsc && vite build",
+    "build": "tauri build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri"
   },

@@ -4,7 +4,7 @@ mod db;
 mod ocr;
 mod secrets;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
@@ -14,8 +14,8 @@ use tauri_plugin_autostart::MacosLauncher;
 
 use crate::clipboard::{spawn_watcher, ClipboardController};
 use crate::commands::{
-    hide_main_window, open_overlay, register_global_hotkey, sync_pause_state, toggle_overlay,
-    AppState,
+    hide_main_window, open_overlay, register_global_hotkey, should_hide_on_blur, sync_pause_state,
+    toggle_overlay, AppState,
 };
 use crate::db::{default_hotkey, Database};
 
@@ -24,7 +24,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
-            None,
+            Some(vec!["--autostart"]),
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -58,6 +58,7 @@ pub fn run() {
                 db: Arc::clone(&db),
                 clipboard: Arc::clone(&clipboard),
                 last_hidden_at: Mutex::new(None),
+                last_shown_at: Mutex::new(None),
                 active_hotkey: Mutex::new(initial_settings.hotkey.clone()),
                 suppress_blur_hide: AtomicBool::new(false),
                 pause_menu_item: Mutex::new(Some(pause_item)),
@@ -121,12 +122,18 @@ pub fn run() {
                     }
                     WindowEvent::Focused(false) => {
                         let state = app_handle.state::<AppState>();
-                        if !state.suppress_blur_hide.load(Ordering::Relaxed) {
+                        if should_hide_on_blur(&state) {
                             hide_main_window(&app_handle, &state);
                         }
                     }
                     _ => {}
                 });
+            }
+
+            let start_hidden = std::env::args()
+                .any(|arg| arg == "--autostart" || arg == "--minimized");
+            if !start_hidden {
+                open_overlay(app.handle());
             }
 
             Ok(())

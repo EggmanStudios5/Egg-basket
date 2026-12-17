@@ -85,20 +85,28 @@ Download the latest installer for your operating system from the [GitHub Release
 git clone https://github.com/EggmanStudios5/Egg-basket.git
 cd Egg-basket
 npm install
-npm run tauri dev
+npm run dev
 ```
 
-To build a release installer locally:
+To build a release installer locally (on Arch Linux or newer rolling distributions, pass `NO_STRIP=true` when bundling `.AppImage`):
 
 ```bash
-npm run tauri build
+npm run build
+NO_STRIP=true npm run tauri build -- --bundles appimage
+```
+
+To publish automated `.AppImage`, `.deb`, `.dmg`, and `.msi` installers on GitHub Releases, push a `v*` tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 To run checks and tests:
 
 ```bash
 npm run typecheck
-npm run build
+npm run build:web
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 

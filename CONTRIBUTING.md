@@ -16,7 +16,7 @@ Thank you for helping improve **Egg Basket** by **Eggman Studios**.
 
 ```bash
 npm install
-npm run tauri dev
+npm run dev
 ```
 
 ## Architecture
@@ -38,7 +38,7 @@ npm run tauri dev
 
 ```bash
 npm run typecheck
-npm run build
+npm run build:web
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
